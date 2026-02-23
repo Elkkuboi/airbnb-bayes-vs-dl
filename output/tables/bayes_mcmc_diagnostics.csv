@@ -1,0 +1,5 @@
+"Parameter","Symbol","Mean","CI_2.5","CI_97.5","n_eff","Rhat"
+"Global Intercept","mu_pop",6.117,5.966,6.262,626,1.005
+"Effect of Capacity","beta_cap",0.788,0.756,0.82,2227,1.001
+"Effect of Rating","beta_rating",0.084,0.064,0.103,2945,1.001
+"Residual Error","sigma",0.429,0.412,0.448,2124,1.001

@@ -1,0 +1,3 @@
+"Metric","Bayes_HBM","PyTorch_DNN"
+"MAE (SEK)",582.47,549.1
+"RMSE (SEK)",975.53,934.04

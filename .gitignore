@@ -1,0 +1,18 @@
+# Python virtuaaliympäristöt ja välimuistit
+.venv/
+src/models/.venv/
+__pycache__/
+*.pyc
+
+# R:n tilapäistiedostot ja työtilat
+.RData*
+.Rhistory
+.Rproj.user/
+
+# Suuret mallitiedostot ja data
+output/models/*.rds
+output/models/*.pth
+*.rds
+
+# Käyttöjärjestelmän tiedostot
+.DS_Store

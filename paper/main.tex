@@ -1,0 +1,361 @@
+\documentclass[11pt, a4paper]{article}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage[margin=2cm]{geometry} % Standard margins
+\usepackage{amsmath, amssymb} % Math tools
+\usepackage{graphicx} % Images
+\usepackage{booktabs} % Professional tables
+\usepackage{hyperref} % Clickable links
+\usepackage{authblk} % Author affiliations
+\usepackage{float}  % preamblessa
+\usepackage[backend=biber, style=numeric]{biblatex} % Bibliography
+\addbibresource{references.bib}
+
+% Custom Styling
+\usepackage{titlesec}
+% Make sections smaller and cleaner
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\small\bfseries\itshape}{\thesubsubsection}{1em}{}
+
+% Remove paragraph indentation
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+
+% Meta Data
+\title{\textbf{David vs. Goliath: A Comparative Analysis of Hierarchical Bayesian Models and Deep Neural Networks}}
+\author{Elias Ervamaa}
+\affil{\small Department Of Mathematics \& Statistics, University Of Helsinki}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent
+This study evaluates the trade-offs between Deep Learning and Hierarchical Bayesian Inference in the context of spatial price prediction. We compare a Deep Neural Network (DNN) utilizing Entity Embeddings against a Hierarchical Bayesian Model (HBM) using Airbnb listing data from Stockholm. We compare the models' predictive accuracy and how they handle neighborhoods with little data. 
+
+Our results demonstrate that the DNN with Entity Embeddings outperforms the HBM in global predictive accuracy, maintaining superior performance even in relatively sparse neighborhoods ($n > 60$). The neural network's ability to map neighborhoods into a continuous space proved to be an effective way to share information across different areas. 
+
+We find that the Bayesian framework offers clear advantages for understanding how different factors influence prices. While the DNN functions as an efficient point-estimator, it lacks inherent measures of uncertainty by default. In contrast, the HBM provides full posterior distributions and mathematically rigorous 95\% credible intervals for every prediction. The HBM offers transparent parameter estimation, quantifying the impact of specific features on price.
+\end{abstract}
+
+% INTRODUCTION
+\newpage
+\section{Introduction}
+Real estate pricing is characterized by high variance, spatial differences, and data sparsity in specific neighborhoods. While machine learning models like Neural Networks optimize for predictive accuracy (minimizing MSE), they often lack interpretability and robustness when training data is scarce\cite{han2024reducing}. Bayesian methods offer a framework for incorporating prior knowledge and quantifying uncertainty\cite{gelman2013bayesian}.
+
+This paper addresses the following research questions:
+\begin{itemize}
+    \item \textbf{RQ1:} How does the predictive performance of a Hierarchical Bayesian Model compare to a Deep Neural Network with Entity Embeddings when predicting Airbnb prices, particularly as the number of observations per neighborhood decreases?
+    \item \textbf{RQ2:} To what extent does the partial pooling mechanism in the Bayesian framework offer superior stability and uncertainty quantification compared to the dropout and weight decay regularization techniques employed in Deep Learning?
+\end{itemize}
+
+
+% evaluation metrics
+\subsection{Evaluation Metrics}
+We use Mean Absolute Error as our primary evaluation metric:
+
+\begin{equation}
+    \text{MAE} = \frac{1}{n}\sum_{i=1}^{n} |y_i - \hat{y}_i|
+\end{equation}
+
+MAE is preferred over RMSE (Root Mean Square Error) for two reasons:
+\begin{itemize}
+    \item \textbf{Interpretability:} MAE expresses the average prediction error in the original unit (SEK), making it intuitive for stakeholders.
+    \item \textbf{Robustness:} MAE is less sensitive to outliers than RMSE. In housing data, where some luxury listings may have extreme prices, MAE provides a more stable measure of typical model performance\cite{willmott2005advantages}.
+\end{itemize}
+
+
+
+
+% METHODOLOGY
+\newpage
+\section{Methodology}
+
+\subsection{Data Description}
+The dataset consists of Airbnb listings from Stockholm\cite{insideairbnb2024}, accessed on 16.02.2026. The raw data initially comprised listings with various room types and price ranges. The data consists of 4955 different listings with unique properties. To ensure robustness and comparability, we performed the following preprocessing steps:
+
+\begin{enumerate}
+    \item \textbf{Cleaning and Filtering:} We selected relevant features including price, neighborhood, accommodation capacity, and review scores. Listings with extreme prices ($> 50,000$ SEK) or invalid prices ($0$ SEK) were removed as outliers. Neighborhoods with fewer than 2 observations were excluded to ensure valid stratified sampling.
+    \item \textbf{Transformations:} The target variable, \texttt{price}, and the covariate \texttt{accommodates} have significant right-skewness. We applied a natural logarithm transformation ($\ln(x)$) to these variables. This aligns the data closer to the normal distribution assumption of the hierarchical model and reduces the effect of high-priced luxury listings.
+    \item \textbf{Missing Data Handling:} Missing values in \texttt{review\_scores\_rating} were imputed using the median value. Crucially, this median was calculated solely from the \textit{training} partition to prevent data leakage into the test set.
+    \item \textbf{Train-Test Split:} The final clean dataset ($N = 3187$) was split into training (80\% and 2542 samples), and testing (20\% and 645 samples) sets. We utilized \textit{stratified random sampling} based on the \texttt{neighbourhood\_cleansed} variable. This ensures that even small neighborhoods are represented proportionally in both sets, which is vital for answering RQ1.
+\end{enumerate}
+
+
+
+
+
+\subsection{Model 1: Hierarchical Bayesian Model (The "David")}
+
+We define a hierarchical linear model with varying intercepts for each neighborhood. This structure is well-suited for our research question because it can estimate both city-wide price trends and neighborhood-specific differences at the same time\cite{gelman2006data}. 
+
+Let $y_i$ be the log-price of listing $i$ in neighborhood $j[i]$. We model the outcome using a Student-t likelihood to account for outliers:
+
+\begin{equation}
+    \log(y_i) \sim \mathcal{T}(\nu, \mu_i, \sigma)
+\end{equation}
+
+The linear predictor $\mu_i$ is defined as:
+\begin{equation}
+    \mu_i = \alpha_{j[i]} + \beta_{\text{cap}} \cdot \log(x_i) + \beta_{\text{rating}} \cdot r_i
+\end{equation}
+
+\emph{We chose these predictors because they are known to affect prices:} $\log(x_i)$ \emph{(accommodates) reflects that larger properties tend to be cheaper per person, while} $r_i$ \emph{(rating) captures the extra value of highly-rated listings. The log-transformation of both price and accommodates linearizes the typically non-linear relationship and stabilizes variance \cite{gelman2006data}.}
+
+where $\alpha_j$ represents the neighborhood-specific baseline price. To enable information sharing across neighborhoods (partial pooling), we place a hierarchical prior on $\alpha_j$:
+
+\begin{equation}
+    \alpha_j \sim \mathcal{N}(\mu_{\text{pop}}, \tau)
+\end{equation}
+
+\emph{This hierarchical structure is the key to our "David" analogy. In neighborhoods with few observations, the estimate of} $\alpha_j$ \emph{is shrunk toward the global mean} $\mu_{\text{pop}}$ \emph{. This regularization prevents overfitting in sparse data categories\cite{gelman2013bayesian}, which is exactly what we aim to study.}
+
+Here, $\tau$ controls the extent of shrinkage. We utilized non-centered parameterization for efficient MCMC sampling using Stan \cite{carpenter2017stan, betancourt2018introduction}. \emph{The non-centered form (reparameterizing as} $\alpha_j = \mu_{\text{pop}} + \tau \cdot \tilde{\alpha_j}$ \emph{with} $\tilde{\alpha_j} \sim \mathcal{N}(0,1)$\emph{) reduces posterior correlations and improves sampler convergence, which is critical for complex hierarchical models \cite{stan2024user}.}
+
+\subsubsection*{Prior Specifications}
+The priors were deliberately chosen to provide weak, structural regularization.
+
+\begin{align*}
+    \mu_{\text{pop}} &\sim \mathcal{N}(7, 2) \\
+    \beta_{\text{cap}} &\sim \mathcal{N}(0, 1) \\
+    \beta_{\text{rating}} &\sim \mathcal{N}(0, 1) \\
+    \tau &\sim \text{Exponential}(1) \\
+    \sigma &\sim \text{Exponential}(1) \\
+    \nu &\sim \text{Gamma}(2, 0.1)
+\end{align*}
+
+
+
+
+\subsection{Model 2: Deep Neural Network (The "Goliath")}
+
+As a high-capacity counterpart to the Bayesian model, we implement a Multi-Layer Perceptron (MLP) with Entity Embeddings\cite{guo2016entity} for categorical variables.
+
+The network handles two types of input separately:
+\begin{itemize}
+    \item \textbf{Categorical input:} Each neighborhood index $j$ is mapped to a dense vector $\mathbf{e}_j \in \mathbb{R}^{20}$. Unlike one-hot encoding, which treats areas as orthogonal, embeddings allow the model to learn semantic similarities between neighborhoods (e.g., "Södermalm" and "Vasastan" might end up close in vector space).
+    \item \textbf{Numerical input:} The continuous variables $\log(x_i)$ and normalized $r_i$ are fed directly into the network.
+\end{itemize}
+
+These inputs are concatenated and passed through a Multi-Layer Perceptron (MLP) with the following specifications:
+
+\begin{enumerate}
+    \item \textbf{Hidden Layers:} Three fully connected layers with decreasing width (1024 $\rightarrow$ 512 $\rightarrow$ 256 units). \emph{This 'funnel' structure allows the model to learn complex relationships between location and amenities that the linear Bayesian model cannot find on its own.}
+    \item \textbf{Activation:} Rectified Linear Unit (ReLU) activation functions ($f(x) = \max(0, x)$) introduce non-linearity.
+    \item \textbf{Regularization:} We apply dropout ($p=0.4$) after each dense layer. \emph{Dropout randomly zeroes out neurons during training, preventing the "Goliath" from simply memorizing the training data\cite{srivastava2014dropout}.}
+    \item \textbf{Optimization:} The network is trained to minimize Mean Squared Error using the Adam optimizer ($\eta=5 \times 10^{-4}$, weight decay $=1\times10^{-5}$), which applies L2 regularization to mitigate overfitting\cite{kingma2014adam}.
+\end{enumerate}
+
+
+
+
+
+% RESULTS
+\newpage
+\section{Results}
+
+
+% DAVID
+\subsection{Inference and Uncertainty: The Bayesian Perspective}
+\label{sec:results_bayes}
+
+Table \ref{tab:mcmc_diagnostics} summarizes the posterior distributions for the global population parameters. The model achieved perfect convergence, with the Gelman-Rubin convergence diagnostic ($\hat{R}$) being approximately $1.00$ for all parameters, and effectively large sample sizes ($n_{eff}$). 
+
+\begin{table}[htbp]
+\centering
+\caption{MCMC Diagnostics for Global Parameters. The 95\% Credible Intervals (CI) for capacity and rating exclude zero, indicating a statistically significant effect on the log-price.}
+\label{tab:mcmc_diagnostics}
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Parameter} & \textbf{Symbol} & \textbf{Mean} & \textbf{2.5\%} & \textbf{97.5\%} & $\mathbf{n_{eff}}$ & $\mathbf{\hat{R}}$ \\
+\midrule
+Global Intercept & $\mu_{pop}$ & 6.117 & 5.966 & 6.262 & 626 & 1.005 \\
+Effect of Capacity & $\beta_{cap}$ & 0.788 & 0.756 & 0.820 & 2227 & 1.001 \\
+Effect of Rating & $\beta_{rating}$ & 0.084 & 0.064 & 0.103 & 2945 & 1.001 \\
+Residual Error & $\sigma$ & 0.429 & 0.412 & 0.448 & 2124 & 1.001 \\
+Neighborhood Var. & $\tau$ & 0.276 & 0.183 & 0.424 & 726 & 1.010 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The marginal effects of capacity ($\beta_{cap}$) and standardized quality rating ($\beta_{rating}$) show strictly positive 95\% Credible Intervals. Visually, there's no posterior probability mass below zero, which states that larger and higher-rated properties are more expensive.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.8\textwidth]{../output/figures/fig2_bayes_marginal_effects.pdf}
+    \caption{Posterior distributions for the regression coefficients $\beta_{\text{cap}}$ (left) and $\beta_{\text{rating}}$ (right).}
+    \label{fig:marginal_effects}
+\end{figure}
+
+
+
+\newpage
+\subsubsection*{Generative Adequacy} 
+We performed a Posterior Predictive Check to validate the model. As illustrated in Figure \ref{fig:bayes_ppc}, the simulated datasets drawn from the posterior distribution ($y_{rep}$) closely match the distribution of the observed log-prices ($y$). The use of a Student-t likelihood successfully captured the heavy tails typical in the Airbnb pricing market. 
+However, we can see that normal assumption of the \text{log} prices is not a perfect match to the slightly skewed data.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{../output/figures/fig1_bayes_ppc.pdf}
+    \caption{Posterior Predictive Check. The thick black line represents the observed log-prices, while the lighter lines show 100 datasets simulated from the posterior.}
+    \label{fig:bayes_ppc}
+\end{figure}
+
+
+
+\newpage
+\subsubsection*{Visualizing Convergence}
+Figure \ref{fig:bayes_traceplots} displays the traceplots for the global parameters across all four independent chains. 
+
+The four distinct chains (represented by different colors) overlap perfectly, indicating that all random initializations successfully converged to the same stationary posterior distribution.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[scale=0.8]{../output/figures/fig4_bayes_traceplots.pdf}
+    \caption{MCMC traceplots for the global parameters ($\mu_{pop}$, $\tau$, $\beta_{cap}$, $\beta_{rating}$, and $\sigma$).}
+    \label{fig:bayes_traceplots}
+\end{figure}
+
+
+
+
+\newpage
+\subsubsection*{Neighborhood Baselines and Partial Pooling}
+Figure \ref{fig:bayes_caterpillar} visualizes the posterior means and 95\% Credible Intervals for the neighborhood-specific baseline prices ($\alpha_j$), converted back to actual currency (SEK). This "caterpillar plot" demonstrates the regularizing effect of hierarchical partial pooling and the observed difference between the neighborhoods.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../output/figures/fig3_bayes_caterpillar.pdf}
+    \caption{Neighborhood Baseline Prices (SEK) with 95\% Credible Intervals.}
+    \label{fig:bayes_caterpillar}
+\end{figure}
+
+
+
+% Goliath
+\newpage
+\subsection{Representation Learning: The Deep Learning Perspective}
+\label{sec:results_dl}
+
+In contrast to the interpretable parameters of the Bayesian model, the Deep Neural Network (DNN) operates as a high-capacity function approximator designed to learn complex, non-linear representations of the data.
+
+\subsubsection*{Visualizing the Latent Space (Embeddings)}
+While we cannot directly understand what each individual weight in the network does, we can examine what the network has learned about neighborhoods. The 20-dimensional embedding vectors represent the network's internal "map" of Stockholm's neighborhoods, learned solely from price associations.
+
+Figure \ref{fig:goliath_embeddings} visualizes these embeddings projected down to two dimensions using Principal Component Analysis. While a 2D static projection loses some information from the original 20-dimensional space, it provides intuition regarding the network's behavior. \textit{For a more comprehensive look, an interactive 3D projection of the latent space, alongside a geospatial mapping of the inferred neighborhood structures, is provided in the supplementary materials.}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{../output/figures/fig6_goliath_embeddings.pdf}
+    \caption{Latent Space Projection. A 2D PCA visualization of the 20-dimensional Entity Embeddings learned by the neural network for each neighborhood.}
+    \label{fig:goliath_embeddings}
+\end{figure}
+
+\subsubsection*{Predictive Capability}
+Figure \ref{fig:goliath_scatter} shows the overall predictive performance of the DNN on the test set on the logarithmic scale. The predictions form a decently tight cloud around the identity line ($y=\hat{y}$), indicating generally strong predictive power. It appears that the model is slightly underpricing the most expensive ones.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{../output/figures/fig5_goliath_scatter.pdf}
+    \caption{Neural Network Predictions vs. Test Set.}
+    \label{fig:goliath_scatter}
+\end{figure}
+
+
+
+
+% --- COMPARISON ---
+\newpage
+\subsection{Comparative Analysis}
+\label{sec:results_comparison}
+
+This section addresses the core research questions by evaluating the Hierarchical Bayesian Model (HBM) and the Deep Neural Network (DNN) head-to-head on the test set. We examine global predictive accuracy, behavior under varying sample size, and the underlying distribution of prediction errors.
+
+\subsubsection*{Global Predictive Performance}
+To establish a baseline for comparison, we evaluated the models across the entire test dataset. Table \ref{tab:global_performance} presents the Mean Absolute Error (MAE) and Root Mean Squared Error (RMSE) converted back into Swedish Krona (SEK).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Global Predictive Performance on the Test Set (SEK). The Deep Neural Network demonstrates superior overall point-prediction accuracy.}
+    \label{tab:global_performance}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Metric} & \textbf{Bayes (HBM)} & \textbf{PyTorch (DNN)} \\
+        \midrule
+        MAE (SEK) & \textit{571.59} & \textit{531.34} \\ 
+        RMSE (SEK) & \textit{980.80} & \textit{944.68} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The evaluation confirms that the DNN outperforms the HBM in global predictive accuracy as expected. The neural network's high capacity allows it to capture complex, non-linear relationships between covariates that the strictly linear structure of the Bayesian regression cannot model, resulting in a lower overall error.
+
+\newpage
+\subsubsection*{Performance under different sample sizes}
+Research Question 1 investigated how the models compare under varying sample sizes, testing the assumption that the deep learning architecture might struggle to generalize in lower data neighborhoods compared to the robust shrinkage of the HBM. To evaluate this, the test set was divided into bins based on the number of available training observations per neighborhood.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../output/figures/fig7_killer_chart.pdf}
+    \caption{MAE vs. Neighborhood Sample Size.}
+    \label{fig:killer_chart}
+\end{figure}
+
+As illustrated in Figure \ref{fig:killer_chart}, the DNN maintains its predictive advantage across all available data densities within this dataset. The smallest neighborhood cluster contained over 60 observations; even in these relatively sparse regimes, the heavily regularized DNN did not suffer from catastrophic overfitting. The architectural inclusion of Entity Embeddings allowed the DNN to project neighborhoods into a continuous latent space, effectively sharing structural information across geographical boundaries. This latent representation learning proved to be a highly effective mechanism for compensating for local data sparsity, matching or exceeding the performance of explicit hierarchical partial pooling.
+
+An interesting structural pattern emerges from the chart: the MAE increases at both extremes of the sample size spectrum. This U-shape is not caused by the models themselves, but by the way prices vary in different neighborhoods. On the left tail (low data), the error is driven by aggressive regularization and shrinkage; lacking robust local evidence, both models naturally revert toward global means, inevitably missing neighborhood-specific pricing. In neighborhoods with many listings, the higher average prices and wider price variation naturally lead to larger absolute errors. The most data-rich neighborhoods (e.g., Södermalm, Norrmalm) are central hubs with significantly higher average prices and extreme intra-neighborhood variance. Because MAE is an absolute metric, the inherent irreducible noise ($\sigma$) in these premium markets artificially inflates the error magnitude.
+
+
+\newpage
+\subsubsection*{Residual Analysis}
+Research Question 2 addressed the stability and uncertainty quantification offered by the Bayesian framework compared to the error distribution produced by the DNN. Figure \ref{fig:residual_density} visualizes the density of the residuals ($y - \hat{y}$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../output/figures/fig8_residual_density.pdf}
+    \caption{Density of Prediction Errors (SEK).}
+    \label{fig:residual_density}
+\end{figure}
+
+Both distributions share a generally similar shape, featuring a high slightly left skewed peak and relatively thick tails. The DNN exhibits a slightly higher and narrower peak, reflecting its capacity to minimize the mean absolute error for standard apartments. 
+
+In the extreme tails, the differences between the models are subtle. The DNN distribution shows minor irregular variations, while the Bayesian model's decay appears marginally smoother, reflecting the regularizing effect of its probabilistic priors.
+
+
+% DISCUSSION
+\newpage
+\section{Discussion}
+\label{sec:discussion}
+
+This study compared the predictive accuracy, spatial representation, and uncertainty quantification of a Hierarchical Bayesian Model against a Deep Neural Network utilizing Entity Embeddings in the context of Airbnb pricing.
+
+The results show that the neural network's ability to learn hidden patterns helps it make good predictions even in neighborhoods with little data. By mapping categorical variables into a dense continuous space, Entity Embeddings enabled the network to borrow latent information across districts\cite{guo2016entity}. The DNN leverages its structural capacity to achieve high raw accuracy, demonstrating that deep learning architectures can minimize the Mean Absolute Error even in regimes with around 60 observations per spatial category.
+
+\textit{One important thing to note is that even the smallest neighborhoods in our dataset had at least 62 listings which might not be as sparse as we hoped for.}
+
+However, the analysis also highlights the complementary strengths of Bayesian inference. The DNN is a highly effective point-estimator, achieving a high frequency of near-perfect predictions for standard listings. Yet, this high-capacity function approximation limits interpretability, and the model occasionally produces substantial mispricings without outputting confidence bounds.
+
+In contrast, the Bayesian model provides practical utility through inferential transparency rather than raw predictive dominance. Instead of giving just a single price estimate, the Bayesian model provides a range of plausible prices.
+
+Furthermore, the Bayesian approach offers clear insights into the underlying Data Generating Process. It yields complete posterior distributions for individual parameters, mathematically quantifying how specific features, such as capacity ($\beta_{cap}$) or review ratings ($\beta_{rating}$), affect the price. While the DNN prioritizes the lowest aggregate error, the Bayesian model provides explicit marginal effects and interpretable shrinkage, ensuring that the relationships between variables remain easily understandable and grounded in statistical theory.
+
+
+% --- CONCLUSION ---
+\section{Conclusion}
+\label{sec:conclusion}
+
+In conclusion, Deep Learning and Bayesian Inference offer different strengths. If the primary objective is to minimize overall pricing error on a large-scale platform, Deep Learning with Entity Embeddings is an exceptionally capable choice.
+
+However, Bayesian modeling is still valuable when you need to understand why a prediction was made, when you need to know how much each factor affects the price, or when bad predictions could be costly. In these cases, the Bayesian model's ability to show uncertainty is a major advantage. This study demonstrates that while modern deep learning excels at finding latent patterns to maximize accuracy, Bayesian inference offers practical, mathematically transparent tools for parameter estimation and risk assessment.
+
+% REFERENCES
+\newpage
+\printbibliography
+
+\end{document}
