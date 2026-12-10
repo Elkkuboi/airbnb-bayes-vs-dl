@@ -9,10 +9,19 @@ __pycache__/
 .Rhistory
 .Rproj.user/
 
+# LaTeX-välitiedostot
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.synctex.gz
+
 # Suuret mallitiedostot ja data
 output/models/*.rds
 output/models/*.pth
 *.rds
+pdfs/
 
-# Käyttöjärjestelmän tiedostot
+# Agenttimuistiot ja käyttöjärjestelmätiedostot
+GEMINI.md
 .DS_Store

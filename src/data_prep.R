@@ -27,7 +27,8 @@ raw_data <- read.csv(PATH_RAW, stringsAsFactors = FALSE)
 
 # Select columns of interest
 cols_to_keep <- c("id", "neighbourhood_cleansed", "accommodates", 
-                  "price", "review_scores_rating", "room_type")
+                  "price", "review_scores_rating", "room_type",
+                  "latitude", "longitude")
 df <- raw_data[, cols_to_keep]
 
 cat(sprintf("[INFO] Raw important rows: %d\n", nrow(df)))
@@ -129,7 +130,7 @@ cols_final <- c("id", "neighbourhood_cleansed", "room_type",
                 "accommodates", "log_accommodates",
                 "review_scores_rating", "rating_filled",
                 "group_id", "group_idx_pytorch",
-                "rating_scaled")
+                "rating_scaled", "latitude", "longitude")
 
 write.csv(train_data[, cols_final], PATH_TRAIN, row.names = FALSE)
 write.csv(test_data[, cols_final], PATH_TEST, row.names = FALSE)

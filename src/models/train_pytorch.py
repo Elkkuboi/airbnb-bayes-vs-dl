@@ -125,11 +125,16 @@ optimizer = optim.Adam(model.parameters(), lr=5e-4, weight_decay=1e-5)
 
 
 
-# TRAINING LOOP
-print(f"[INFO] Starting training Goliath (Epochs: 1000)...")
+# TRAINING LOOP AND ANIMATION
 epochs = 1000
+print(f"Starting training Goliath (Epochs: {epochs})...")
 start_time = time.time()
 
+# ANIOMATION
+animation_snapshots = []
+capture_epochs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 50, 100, 250, 500, 1000] 
+
+# LOOP
 for epoch in range(epochs):
     model.train()
     running_loss = 0.0
@@ -149,8 +154,41 @@ for epoch in range(epochs):
         avg_loss = running_loss / len(train_loader)
         print(f"   Epoch {epoch+1:03d}/{epochs} | Train MSE Loss: {avg_loss:.4f}")
 
+    # GET ANIMATION DATA (GEMINI DID THIS)
+    current_ep = epoch + 1
+    if current_ep in capture_epochs:
+        model.eval()
+        all_preds_snap = []
+        with torch.no_grad():
+            # test loader has shuffle false so predictions come in right order
+            for cat_batch, num_batch, _, _ in test_loader:
+                cat_batch, num_batch = cat_batch.to(device), num_batch.to(device)
+                preds = model(cat_batch, num_batch)
+                all_preds_snap.extend(preds.cpu().numpy().flatten())
+        
+        # copy test data
+        snap_df = test_df[['id', 'latitude', 'longitude', target_col]].copy()
+        snap_df['epoch'] = current_ep
+        
+        # back to kronor
+        snap_df['predicted_sek'] = np.exp(all_preds_snap)
+        snap_df['true_price_sek'] = np.exp(snap_df[target_col])
+        
+        # count error
+        snap_df['absolute_error'] = np.abs(snap_df['true_price_sek'] - snap_df['predicted_sek'])
+        
+        animation_snapshots.append(snap_df)
+    # ANIMATION STUFF ENDS
+
 train_time = time.time() - start_time
 print(f"[INFO] Training completed in {train_time:.2f} seconds.")
+
+# SAVE ANIMATION
+animation_df = pd.concat(animation_snapshots, ignore_index=True)
+anim_path = "output/tables/animation_data.csv"
+os.makedirs(os.path.dirname(anim_path), exist_ok=True)
+animation_df.to_csv(anim_path, index=False)
+print(f"Animation data saved to {anim_path}")
 
 # Save the model
 os.makedirs(os.path.dirname(PATH_MODEL_OUT), exist_ok=True)
